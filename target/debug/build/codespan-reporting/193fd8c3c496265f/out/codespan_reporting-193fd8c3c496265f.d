@@ -1,0 +1,11 @@
+/src/target/debug/build/codespan-reporting/193fd8c3c496265f/out/codespan_reporting-193fd8c3c496265f.d: /cargo/registry/src/index.crates.io-1949cf8c6b5b557f/codespan-reporting-0.13.1/src/lib.rs /cargo/registry/src/index.crates.io-1949cf8c6b5b557f/codespan-reporting-0.13.1/src/diagnostic.rs /cargo/registry/src/index.crates.io-1949cf8c6b5b557f/codespan-reporting-0.13.1/src/files.rs /cargo/registry/src/index.crates.io-1949cf8c6b5b557f/codespan-reporting-0.13.1/src/term/mod.rs /cargo/registry/src/index.crates.io-1949cf8c6b5b557f/codespan-reporting-0.13.1/src/term/config.rs /cargo/registry/src/index.crates.io-1949cf8c6b5b557f/codespan-reporting-0.13.1/src/term/renderer.rs /cargo/registry/src/index.crates.io-1949cf8c6b5b557f/codespan-reporting-0.13.1/src/term/views.rs
+
+/src/target/debug/build/codespan-reporting/193fd8c3c496265f/out/libcodespan_reporting-193fd8c3c496265f.rmeta: /cargo/registry/src/index.crates.io-1949cf8c6b5b557f/codespan-reporting-0.13.1/src/lib.rs /cargo/registry/src/index.crates.io-1949cf8c6b5b557f/codespan-reporting-0.13.1/src/diagnostic.rs /cargo/registry/src/index.crates.io-1949cf8c6b5b557f/codespan-reporting-0.13.1/src/files.rs /cargo/registry/src/index.crates.io-1949cf8c6b5b557f/codespan-reporting-0.13.1/src/term/mod.rs /cargo/registry/src/index.crates.io-1949cf8c6b5b557f/codespan-reporting-0.13.1/src/term/config.rs /cargo/registry/src/index.crates.io-1949cf8c6b5b557f/codespan-reporting-0.13.1/src/term/renderer.rs /cargo/registry/src/index.crates.io-1949cf8c6b5b557f/codespan-reporting-0.13.1/src/term/views.rs
+
+/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/codespan-reporting-0.13.1/src/lib.rs:
+/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/codespan-reporting-0.13.1/src/diagnostic.rs:
+/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/codespan-reporting-0.13.1/src/files.rs:
+/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/codespan-reporting-0.13.1/src/term/mod.rs:
+/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/codespan-reporting-0.13.1/src/term/config.rs:
+/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/codespan-reporting-0.13.1/src/term/renderer.rs:
+/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/codespan-reporting-0.13.1/src/term/views.rs:

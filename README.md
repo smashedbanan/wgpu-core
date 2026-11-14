@@ -1,11 +1,13 @@
-# wgpu-core 30.0.1, patched for ExtractMeMaybe
+# wgpu-core 30.0.2, patched for ExtractMeMaybe
 
 The `wgpu-core` 30.0.1 package as published on crates.io (upstream
 [gfx-rs/wgpu](https://github.com/gfx-rs/wgpu) commit `40f4a34ebaf56f9a046231f54125ad046239d3f3`,
 path `wgpu-core`; see `.cargo_vcs_info.json`), with this README added, as the first commit, so that
 a `[patch.crates-io]` entry takes its dependencies (`wgpu-hal`, `wgpu-types`, `naga`) from crates.io
-as the published crate does. The commits after it are the changes. Licensed as upstream: MIT or
-Apache-2.0 (`LICENSE.MIT`, `LICENSE.APACHE`).
+as the published crate does. The commits after it are the changes, and one that brings the
+package to 30.0.2 as published on crates.io (upstream tag `v30.0.2`; that package has no
+`.cargo_vcs_info.json`), applied as the diff between the two published packages. Licensed as
+upstream: MIT or Apache-2.0 (`LICENSE.MIT`, `LICENSE.APACHE`).
 
 ## Changes
 
@@ -19,7 +21,7 @@ Apache-2.0 (`LICENSE.MIT`, `LICENSE.APACHE`).
 ## Backports from upstream trunk
 
 Upstream fixes from after 30.0.1 that change only `wgpu-core`'s source and none of its public API,
-so `wgpu` 30.0.1 and Bevy 0.20.1 build against them unchanged. Each commit keeps its upstream
+so `wgpu` 30.0.x and Bevy 0.20.1 build against them unchanged. Each commit keeps its upstream
 author and names the trunk commit it came from; their CHANGELOG, test and Cargo.toml changes are
 left out.
 
