@@ -2381,6 +2381,7 @@ pub(super) fn encode_render_pass(
                 binder: Binder::new(),
 
                 temp_offsets: Vec::new(),
+                bound_bind_groups: crate::FastHashSet::default(),
                 dynamic_offset_count: 0,
 
                 string_offset: 0,

@@ -697,6 +697,7 @@ pub(super) fn encode_compute_pass(
             },
             binder: Binder::new(),
             temp_offsets: Vec::new(),
+            bound_bind_groups: crate::FastHashSet::default(),
             dynamic_offset_count: 0,
             pending_discard_init_fixups: SurfacesInDiscardState::new(),
             scope: device.new_usage_scope(),

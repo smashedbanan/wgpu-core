@@ -21,6 +21,10 @@ upstream: MIT or Apache-2.0 (`LICENSE.MIT`, `LICENSE.APACHE`).
   resources of its kind, so dropping a finished command buffer's trackers read every entry, for
   every command buffer, inside `Queue::submit`'s maintain; and a pooled usage scope, cleared and
   sized again for every pass, dropped every entry and wrote it again.
+- A pass that sets a bind group it has already set this pass no longer adds it to the command
+  buffer's tracker again, nor merges its resources into the pass's usage scope again: the tracker
+  only holds the group alive and the merge of the same uses changes nothing. A sorted pass sets the
+  same few bindless bind groups, each of hundreds of textures, thousands of times.
 
 ## Backports from upstream trunk
 

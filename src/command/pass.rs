@@ -8,9 +8,9 @@ use crate::command::{
 };
 use crate::device::{Device, DeviceError, MissingFeatures};
 use crate::pipeline::LateSizedBufferGroup;
-use crate::resource::{DestroyedResourceError, Labeled, ParentDevice, QuerySet};
-use crate::track::{ResourceUsageCompatibilityError, UsageScope};
-use crate::{api_log, binding_model};
+use crate::resource::{DestroyedResourceError, Labeled, ParentDevice, QuerySet, Trackable};
+use crate::track::{ResourceUsageCompatibilityError, TrackerIndex, UsageScope};
+use crate::{api_log, binding_model, FastHashSet};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::str;
@@ -53,6 +53,9 @@ pub(crate) struct PassState<'scope, 'snatch_guard, 'cmd_enc> {
     pub(crate) binder: Binder,
 
     pub(crate) temp_offsets: Vec<u32>,
+
+    /// The bind groups set so far in this pass, by tracker index.
+    pub(crate) bound_bind_groups: FastHashSet<TrackerIndex>,
 
     pub(crate) dynamic_offset_count: usize,
 
@@ -98,17 +101,26 @@ where
     state.dynamic_offset_count += num_dynamic_offsets;
 
     if let Some(bind_group) = bind_group {
+        // A bind group set again in this pass is in the tracker already, and its resources in the
+        // usage scope, where merging the same uses again changes nothing. A sorted pass sets
+        // the same few bindless bind groups, each with hundreds of textures, thousands of times.
+        let first = state.bound_bind_groups.insert(bind_group.tracker_index());
+
         // Add the bind group to the tracker. This is done for both compute and
         // render passes, and is used to fail submission of the command buffer if
         // any resource in any of the bind groups has been destroyed, whether or
         // not the bind group is actually used by the pipeline.
-        let bind_group = state.base.tracker.bind_groups.insert_single(bind_group);
+        let bind_group = if first {
+            state.base.tracker.bind_groups.insert_single(bind_group)
+        } else {
+            &bind_group
+        };
 
         bind_group.same_device(device)?;
 
         bind_group.validate_dynamic_bindings(index, &state.temp_offsets)?;
 
-        if merge_bind_groups {
+        if merge_bind_groups && first {
             // Merge the bind group's resources into the tracker. We only do this
             // for render passes. For compute passes it is done per dispatch in
             // [`flush_bindings`].
