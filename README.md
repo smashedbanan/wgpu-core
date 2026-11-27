@@ -17,6 +17,10 @@ upstream: MIT or Apache-2.0 (`LICENSE.MIT`, `LICENSE.APACHE`).
   attachment makes initialised texture memory uninitialised again. Every flush of a
   bind group walks its init actions (`flush_bindings_helper`), so a bindless material slab of
   hundreds of textures re-checked all of them at every rebind, each check finding nothing to do.
+- A tracker's resource set drops and clears by its members alone. Its vector is as long as there are
+  resources of its kind, so dropping a finished command buffer's trackers read every entry, for
+  every command buffer, inside `Queue::submit`'s maintain; and a pooled usage scope, cleared and
+  sized again for every pass, dropped every entry and wrote it again.
 
 ## Backports from upstream trunk
 

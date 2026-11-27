@@ -21,6 +21,16 @@ pub(super) struct ResourceMetadata<T: Clone> {
     resources: Vec<Option<T>>,
 }
 
+// A command buffer's trackers are as long as there are resources of their kind, and drop once the
+// GPU is done with it, in a queue submit's or a poll's maintain: Vec's own drop reads every entry.
+impl<T: Clone> Drop for ResourceMetadata<T> {
+    fn drop(&mut self) {
+        self.drop_members();
+        // Every entry is `None`: the vector frees its memory without reading it.
+        unsafe { self.resources.set_len(0) };
+    }
+}
+
 impl<T: Clone> ResourceMetadata<T> {
     pub(super) fn new() -> Self {
         Self {
@@ -34,9 +44,20 @@ impl<T: Clone> ResourceMetadata<T> {
         resize_bitvec(&mut self.owned, size);
     }
 
+    /// Empties the set, reading only the members' entries. The vectors keep their length, every
+    /// entry `None`, so a `set_size` back to it writes nothing: a pooled usage scope is cleared
+    /// and sized again for every pass, and its vectors are as long as there are resources of its
+    /// kind.
     pub(super) fn clear(&mut self) {
-        self.resources.clear();
+        self.drop_members();
         self.owned.fill(false);
+    }
+
+    /// Drops the members' `T`s, reading only the entries `owned` marks: the rest are `None`.
+    fn drop_members(&mut self) {
+        for index in iterate_bitvec_indices(&self.owned) {
+            unsafe { *self.resources.get_unchecked_mut(index) = None };
+        }
     }
 
     /// Ensures a given index is in bounds for all arrays and does
