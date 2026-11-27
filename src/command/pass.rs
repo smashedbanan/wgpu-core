@@ -101,9 +101,10 @@ where
     state.dynamic_offset_count += num_dynamic_offsets;
 
     if let Some(bind_group) = bind_group {
-        // A bind group set again in this pass is in the tracker already, and its resources in the
-        // usage scope, where merging the same uses again changes nothing. A sorted pass sets
-        // the same few bindless bind groups, each with hundreds of textures, thousands of times.
+        // A bind group set again in this pass is in the tracker already and, in a render pass, its
+        // resources in the usage scope, where merging the same uses again changes nothing. A
+        // repeat at the same slot never gets here; a pass that returns to a bindless material
+        // slab, of hundreds of textures, between batches does.
         let first = state.bound_bind_groups.insert(bind_group.tracker_index());
 
         // Add the bind group to the tracker. This is done for both compute and
@@ -406,4 +407,218 @@ pub(crate) fn insert_debug_marker(state: &mut PassState, string_data: &[u8], len
         }
     }
     state.string_offset += len;
+}
+
+#[cfg(all(test, feature = "noop", feature = "wgsl"))]
+mod tests {
+    use alloc::{vec, vec::Vec};
+
+    use crate::binding_model::{
+        BindGroupDescriptor, BindGroupEntry, BindGroupLayoutDescriptor, BindingResource,
+        BufferBinding,
+    };
+    use crate::command::{
+        CommandEncoderError, CommandEncoderStatus, ComputePassDescriptor,
+        RenderPassColorAttachment, RenderPassDescriptor, RenderPassError, RenderPassErrorInner,
+    };
+    use crate::device::queue::QueueSubmitError;
+    use crate::global::Global;
+    use crate::id::{BindGroupId, BufferId, CommandEncoderId, DeviceId, QueueId, TextureViewId};
+    use crate::instance::RequestAdapterOptions;
+
+    fn device() -> (Global, DeviceId, QueueId) {
+        let mut desc = wgt::InstanceDescriptor::new_without_display_handle();
+        desc.backends = wgt::Backends::NOOP;
+        desc.backend_options.noop.enable = true;
+        let global = Global::new("test", desc, None);
+        let adapter = global
+            .request_adapter(&RequestAdapterOptions::default(), wgt::Backends::NOOP, None)
+            .unwrap();
+        let (device, queue) = global
+            .adapter_request_device(adapter, &Default::default(), None, None)
+            .unwrap();
+        (global, device, queue)
+    }
+
+    /// A bind group of a layout of its own, with one binding.
+    fn group(
+        global: &Global,
+        device: DeviceId,
+        ty: wgt::BindingType,
+        resource: BindingResource,
+    ) -> BindGroupId {
+        let entry = wgt::BindGroupLayoutEntry {
+            binding: 0,
+            visibility: wgt::ShaderStages::COMPUTE | wgt::ShaderStages::FRAGMENT,
+            ty,
+            count: None,
+        };
+        let desc = BindGroupLayoutDescriptor {
+            label: None,
+            entries: vec![entry].into(),
+        };
+        let (layout, err) = global.device_create_bind_group_layout(device, &desc, None);
+        assert!(err.is_none());
+        let desc = BindGroupDescriptor {
+            label: None,
+            layout,
+            entries: vec![BindGroupEntry {
+                binding: 0,
+                resource,
+            }]
+            .into(),
+        };
+        let (group, err) = global.device_create_bind_group(device, &desc, None);
+        assert!(err.is_none());
+        group
+    }
+
+    /// A bind group over a uniform buffer of its own.
+    fn buffer_group(global: &Global, device: DeviceId) -> (BufferId, BindGroupId) {
+        let desc = wgt::BufferDescriptor {
+            label: None,
+            size: 16,
+            usage: wgt::BufferUsages::UNIFORM,
+            mapped_at_creation: false,
+        };
+        let (buffer, err) = global.device_create_buffer(device, &desc, None);
+        assert!(err.is_none());
+        let ty = wgt::BindingType::Buffer {
+            ty: wgt::BufferBindingType::Uniform,
+            has_dynamic_offset: false,
+            min_binding_size: None,
+        };
+        let binding = BufferBinding {
+            buffer,
+            offset: 0,
+            size: None,
+        };
+        (
+            buffer,
+            group(global, device, ty, BindingResource::Buffer(binding)),
+        )
+    }
+
+    /// A view of a texture of its own.
+    fn view(global: &Global, device: DeviceId, usage: wgt::TextureUsages) -> TextureViewId {
+        let desc = wgt::TextureDescriptor {
+            label: None,
+            size: wgt::Extent3d {
+                width: 4,
+                height: 4,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgt::TextureDimension::D2,
+            format: wgt::TextureFormat::Rgba8Unorm,
+            usage,
+            view_formats: Vec::new(),
+        };
+        let (texture, err) = global.device_create_texture(device, &desc, None);
+        assert!(err.is_none());
+        let (view, err) = global.texture_create_view(texture, &Default::default(), None);
+        assert!(err.is_none());
+        view
+    }
+
+    /// Records a compute pass that sets `groups` at slot 0 in turn.
+    fn compute_pass(global: &Global, encoder: CommandEncoderId, groups: &[BindGroupId]) {
+        let desc = ComputePassDescriptor {
+            label: None,
+            timestamp_writes: None,
+        };
+        let (mut pass, err) = global.command_encoder_begin_compute_pass(encoder, &desc);
+        assert!(err.is_none());
+        for &group in groups {
+            global
+                .compute_pass_set_bind_group(&mut pass, 0, Some(group), &[])
+                .unwrap();
+        }
+        global.compute_pass_end(&mut pass).unwrap();
+    }
+
+    // A group's first set in a pass is tracked: submit must still see a buffer destroyed under it.
+    #[test]
+    fn submit_fails_on_a_group_set_again() {
+        let (global, device, queue) = device();
+        let (_, a) = buffer_group(&global, device);
+        let (b_buffer, b) = buffer_group(&global, device);
+        let (encoder, _) = global.device_create_command_encoder(device, &Default::default(), None);
+        compute_pass(&global, encoder, &[a, b, a, b]);
+        let (cmd_buf, err) = global.command_encoder_finish(encoder, &Default::default(), None);
+        assert!(err.is_none());
+        global.buffer_destroy(b_buffer);
+        assert!(matches!(
+            global.queue_submit(queue, &[cmd_buf]),
+            Err((_, QueueSubmitError::DestroyedResource(_)))
+        ));
+    }
+
+    // Each render pass is its own usage scope: a group set in an earlier pass is merged again.
+    #[test]
+    fn render_pass_merges_a_group_set_in_an_earlier_pass() {
+        let (global, device, _) = device();
+        let other = view(&global, device, wgt::TextureUsages::RENDER_ATTACHMENT);
+        let usage = wgt::TextureUsages::RENDER_ATTACHMENT | wgt::TextureUsages::TEXTURE_BINDING;
+        let sampled = view(&global, device, usage);
+        let ty = wgt::BindingType::Texture {
+            sample_type: wgt::TextureSampleType::Float { filterable: true },
+            view_dimension: wgt::TextureViewDimension::D2,
+            multisampled: false,
+        };
+        let g = group(&global, device, ty, BindingResource::TextureView(sampled));
+        let (encoder, _) = global.device_create_command_encoder(device, &Default::default(), None);
+        for target in [other, sampled] {
+            let attachment = RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                load_op: wgt::LoadOp::Load,
+                store_op: wgt::StoreOp::Store,
+            };
+            let desc = RenderPassDescriptor {
+                color_attachments: vec![Some(attachment)].into(),
+                ..Default::default()
+            };
+            let (mut pass, err) = global.command_encoder_begin_render_pass(encoder, &desc);
+            assert!(err.is_none());
+            global
+                .render_pass_set_bind_group(&mut pass, 0, Some(g), &[])
+                .unwrap();
+            global.render_pass_end(&mut pass).unwrap();
+        }
+        let (_, err) = global.command_encoder_finish(encoder, &Default::default(), None);
+        assert!(matches!(
+            err,
+            Some((
+                _,
+                CommandEncoderError::RenderPass(RenderPassError {
+                    inner: RenderPassErrorInner::ResourceUsageCompatibility(_),
+                    ..
+                })
+            ))
+        ));
+    }
+
+    // Sets after a group's first in a pass track nothing, and a later pass tracks it again, once.
+    // The groups alternate: a repeat at the same slot is dropped before it reaches the pass.
+    #[test]
+    fn each_pass_tracks_a_group_once() {
+        let (global, device, _) = device();
+        let (_, a) = buffer_group(&global, device);
+        let (_, b) = buffer_group(&global, device);
+        let (encoder, _) = global.device_create_command_encoder(device, &Default::default(), None);
+        compute_pass(&global, encoder, &[a, b, a, b, a]);
+        compute_pass(&global, encoder, &[a, b, a, b, a]);
+        let (cmd_buf, err) = global.command_encoder_finish(encoder, &Default::default(), None);
+        assert!(err.is_none());
+        let tracked = match &*global.hub.command_buffers.get(cmd_buf).data.lock() {
+            CommandEncoderStatus::Finished(data) => {
+                (&data.trackers.bind_groups).into_iter().count()
+            }
+            _ => unreachable!(),
+        };
+        assert_eq!(tracked, 4);
+    }
 }

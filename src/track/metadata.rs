@@ -21,8 +21,9 @@ pub(super) struct ResourceMetadata<T: Clone> {
     resources: Vec<Option<T>>,
 }
 
-// A command buffer's trackers are as long as there are resources of their kind, and drop once the
-// GPU is done with it, in a queue submit's or a poll's maintain: Vec's own drop reads every entry.
+// A command buffer's trackers are as long as the highest tracker index of their kind, and drop once
+// the GPU is done with it, in a queue submit's or a poll's maintain: Vec's own drop reads every
+// entry.
 impl<T: Clone> Drop for ResourceMetadata<T> {
     fn drop(&mut self) {
         self.drop_members();
@@ -46,8 +47,8 @@ impl<T: Clone> ResourceMetadata<T> {
 
     /// Empties the set, reading only the members' entries. The vectors keep their length, every
     /// entry `None`, so a `set_size` back to it writes nothing: a pooled usage scope is cleared
-    /// and sized again for every pass, and its vectors are as long as there are resources of its
-    /// kind.
+    /// and sized again for every pass, and its vectors are as long as the highest tracker index of
+    /// its kind.
     pub(super) fn clear(&mut self) {
         self.drop_members();
         self.owned.fill(false);
@@ -56,6 +57,8 @@ impl<T: Clone> ResourceMetadata<T> {
     /// Drops the members' `T`s, reading only the entries `owned` marks: the rest are `None`.
     fn drop_members(&mut self) {
         for index in iterate_bitvec_indices(&self.owned) {
+            // SAFETY: index < owned.len() == resources.len(): `set_size` resizes both, and `clear`
+            // keeps both.
             unsafe { *self.resources.get_unchecked_mut(index) = None };
         }
     }
@@ -243,6 +246,7 @@ mod test {
             unsafe { set.insert(index, member.clone()) };
         }
         set.clear();
+        assert_eq!(set.resources.len(), 64);
         assert!(set.is_empty());
         assert_eq!(Arc::strong_count(&member), 1);
 

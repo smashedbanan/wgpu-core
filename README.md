@@ -17,14 +17,29 @@ upstream: MIT or Apache-2.0 (`LICENSE.MIT`, `LICENSE.APACHE`).
   attachment makes initialised texture memory uninitialised again. Every flush of a
   bind group walks its init actions (`flush_bindings_helper`), so a bindless material slab of
   hundreds of textures re-checked all of them at every rebind, each check finding nothing to do.
-- A tracker's resource set drops and clears by its members alone. Its vector is as long as there are
-  resources of its kind, so dropping a finished command buffer's trackers read every entry, for
-  every command buffer, inside `Queue::submit`'s maintain; and a pooled usage scope, cleared and
-  sized again for every pass, dropped every entry and wrote it again.
+- A tracker's resource set drops and clears by its members alone. Its vectors are as long as the
+  highest tracker index any resource of its kind has had, which never shrinks, so dropping a
+  finished command buffer's trackers read every entry, for every command buffer, inside
+  `Queue::submit`'s maintain; and a pooled usage scope, cleared and sized again for every pass,
+  dropped every entry and wrote it again. Upstream: rowanG077's commit
+  [46183d0](https://github.com/rowanG077/wgpu/commit/46183d0269bd98f6e0d6f4f27e490be58f89eeb6),
+  offered in [gfx-rs/wgpu#10862](https://github.com/gfx-rs/wgpu/pull/10862) as a follow-up, does
+  the same; nothing is merged yet.
 - A pass that sets a bind group it has already set this pass no longer adds it to the command
-  buffer's tracker again, nor merges its resources into the pass's usage scope again: the tracker
-  only holds the group alive and the merge of the same uses changes nothing. A sorted pass sets the
-  same few bindless bind groups, each of hundreds of textures, thousands of times.
+  buffer's tracker again, nor, in a render pass, merges its resources into the pass's usage scope
+  again (a compute pass merges per dispatch): the tracker only holds the group alive and the merge
+  of the same uses changes nothing. wgpu drops a repeat of the group bound at the same slot at
+  record time, so this acts on a group set again after another, at another slot, or with dynamic
+  offsets, as a pass that returns to a bindless material slab between batches does. Upstream has
+  nothing like it: [gfx-rs/wgpu#9632](https://github.com/gfx-rs/wgpu/pull/9632), which deduplicated
+  the bind group tracker by pointer, was closed unmerged, wanting benchmarks.
+
+## Tests
+
+`cargo test --lib` runs the package's unit tests; `proptest`, which the backported
+gfx-rs/wgpu#10002 test needs, is added as a dev-dependency here. The bind group tests in
+`src/command/pass.rs` need a device, so they build only with `--features noop,wgsl`, which runs them
+on the noop backend (`wgsl` because a device's indirect validation compiles a WGSL shader).
 
 ## Backports from upstream trunk
 
