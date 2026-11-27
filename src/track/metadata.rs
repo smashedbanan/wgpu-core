@@ -227,3 +227,31 @@ fn iterate_bitvec_indices(ownership: &BitVec<usize>) -> impl Iterator<Item = usi
             })
         })
 }
+
+#[cfg(test)]
+mod test {
+    use super::ResourceMetadata;
+    use alloc::sync::Arc;
+
+    // Clear and drop read only the members' entries: each member's `Arc` must still be released.
+    #[test]
+    fn clear_and_drop_release_every_member() {
+        let member = Arc::new(());
+        let mut set = ResourceMetadata::new();
+        set.set_size(64);
+        for index in [0, 5, 63] {
+            unsafe { set.insert(index, member.clone()) };
+        }
+        set.clear();
+        assert!(set.is_empty());
+        assert_eq!(Arc::strong_count(&member), 1);
+
+        set.set_size(64);
+        unsafe { set.insert(9, member.clone()) };
+        set.set_size(128);
+        unsafe { set.insert(100, member.clone()) };
+        assert_eq!(Arc::strong_count(&member), 3);
+        drop(set);
+        assert_eq!(Arc::strong_count(&member), 1);
+    }
+}
