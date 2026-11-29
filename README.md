@@ -39,7 +39,8 @@ upstream: MIT or Apache-2.0 (`LICENSE.MIT`, `LICENSE.APACHE`).
 `cargo test --lib` runs the package's unit tests; `proptest`, which the backported
 gfx-rs/wgpu#10002 test needs, is added as a dev-dependency here. The bind group tests in
 `src/command/pass.rs` need a device, so they build only with `--features noop,wgsl`, which runs them
-on the noop backend (`wgsl` because a device's indirect validation compiles a WGSL shader).
+on the noop backend (`wgsl` because a device's indirect validation compiles a WGSL shader), as does
+the test of gfx-rs/wgpu#10212's backport in `src/track/texture.rs`, whose upstream test needs a GPU.
 
 ## Backports from upstream trunk
 
@@ -55,8 +56,9 @@ left out.
 - gfx-rs/wgpu#9959: `Buffer::unmap` failing with `NotMapped` when it races a `Buffer::map`.
 - gfx-rs/wgpu#10301: pending buffer maps no longer succeed after the device is lost.
 - gfx-rs/wgpu#10212: a pass's first use of a texture subresource the command buffer has not seen
-  yet sets its start state, where the last use did, so the barrier before the pass moved it from the
-  wrong layout (mip levels or layers used in more than one state in one pass).
+  yet sets its start state, where the last use did, so the barrier at submit moved it into the
+  layout of the pass's last use. Only a compute pass can use a subresource in more than one state
+  (each dispatch is its own usage scope); a render pass's merge has one state for each.
 
 `emm-30.0.1-3` also carried gfx-rs/wgpu#10188 (small bind group descriptors stored inline) and
 gfx-rs/wgpu#10319 (one barrier for a batch of queue writes, recorded at submit). They are reverted

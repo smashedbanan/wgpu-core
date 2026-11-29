@@ -1581,3 +1581,66 @@ unsafe fn update(
         }
     }
 }
+
+#[cfg(all(test, feature = "noop", feature = "wgsl"))]
+mod tests {
+    use alloc::vec::Vec;
+
+    use wgt::{TextureSelector, TextureUses};
+
+    use super::TextureTracker;
+    use crate::global::Global;
+    use crate::instance::RequestAdapterOptions;
+    use crate::resource::Trackable;
+
+    // A pass's tracker merged into its command buffer's: a mip the command buffer has not seen
+    // starts in the pass's first use of it, not its last (gfx-rs/wgpu#10212).
+    #[test]
+    fn a_mip_new_to_the_tracker_starts_in_the_pass_first_use() {
+        let mut desc = wgt::InstanceDescriptor::new_without_display_handle();
+        desc.backends = wgt::Backends::NOOP;
+        desc.backend_options.noop.enable = true;
+        let global = Global::new("test", desc, None);
+        let adapter = global
+            .request_adapter(&RequestAdapterOptions::default(), wgt::Backends::NOOP, None)
+            .unwrap();
+        let (device, _) = global
+            .adapter_request_device(adapter, &Default::default(), None, None)
+            .unwrap();
+        let desc = wgt::TextureDescriptor {
+            label: None,
+            size: wgt::Extent3d {
+                width: 4,
+                height: 4,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 3,
+            sample_count: 1,
+            dimension: wgt::TextureDimension::D2,
+            format: wgt::TextureFormat::Rgba8Unorm,
+            usage: wgt::TextureUsages::COPY_DST
+                | wgt::TextureUsages::TEXTURE_BINDING
+                | wgt::TextureUsages::STORAGE_BINDING,
+            view_formats: Vec::new(),
+        };
+        let (id, err) = global.device_create_texture(device, &desc, None);
+        assert!(err.is_none());
+        let texture = global.hub.textures.get(id);
+        let mip = |mip: u32| TextureSelector {
+            mips: mip..mip + 1,
+            layers: 0..1,
+        };
+
+        let mut encoder = TextureTracker::new(TextureUses::empty());
+        let _ = encoder.set_single(&texture, mip(0), TextureUses::COPY_DST);
+        let mut pass = TextureTracker::new(TextureUses::empty());
+        let _ = pass.set_single(&texture, mip(1), TextureUses::STORAGE_WRITE_ONLY);
+        let _ = pass.set_single(&texture, mip(1), TextureUses::RESOURCE);
+        encoder.set_from_tracker(&pass);
+
+        let index = texture.tracker_index().as_usize();
+        let start = &encoder.start_set.complex[&index].mips[1];
+        let states: Vec<_> = start.iter().map(|&(_, state)| state).collect();
+        assert_eq!(states, [TextureUses::STORAGE_WRITE_ONLY]);
+    }
+}
