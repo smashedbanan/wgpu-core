@@ -54,6 +54,9 @@ left out.
 - gfx-rs/wgpu#9958: a spurious assertion in `Device::maintain` when threads race to poll.
 - gfx-rs/wgpu#9959: `Buffer::unmap` failing with `NotMapped` when it races a `Buffer::map`.
 - gfx-rs/wgpu#10301: pending buffer maps no longer succeed after the device is lost.
+- gfx-rs/wgpu#10212: a pass's first use of a texture subresource the command buffer has not seen
+  yet sets its start state, where the last use did, so the barrier before the pass moved it from the
+  wrong layout (mip levels or layers used in more than one state in one pass).
 
 `emm-30.0.1-3` also carried gfx-rs/wgpu#10188 (small bind group descriptors stored inline) and
 gfx-rs/wgpu#10319 (one barrier for a batch of queue writes, recorded at submit). They are reverted
