@@ -47,6 +47,9 @@ use crate::{
 };
 use crate::{device::resource::CommandIndices, resource::RawResourceAccess};
 
+/// The label `PendingWrites`' encoders are kept under in the [`CommandAllocator`].
+const PENDING_WRITES_LABEL: &str = "(wgpu internal) PendingWrites command encoder";
+
 pub struct Queue {
     raw: Box<dyn hal::DynQueue>,
     pub(crate) pending_writes: Mutex<PendingWrites>,
@@ -63,7 +66,7 @@ impl Queue {
     ) -> Result<Self, DeviceError> {
         let pending_encoder = device
             .command_allocator
-            .acquire_encoder(device.raw(), raw.as_ref())
+            .acquire_encoder(device.raw(), raw.as_ref(), PENDING_WRITES_LABEL)
             .map_err(DeviceError::from_hal);
 
         let pending_encoder = match pending_encoder {
@@ -494,7 +497,7 @@ impl PendingWrites {
             self.is_recording = false;
 
             let new_encoder = command_allocator
-                .acquire_encoder(device.raw(), queue.raw())
+                .acquire_encoder(device.raw(), queue.raw(), PENDING_WRITES_LABEL)
                 .map_err(|e| device.handle_hal_error(e))?;
 
             let encoder = EncoderInFlight {
@@ -504,7 +507,7 @@ impl PendingWrites {
                     device: device.clone(),
                     is_open: false,
                     api: crate::command::EncodingApi::InternalUse,
-                    label: "(wgpu internal) PendingWrites command encoder".into(),
+                    label: PENDING_WRITES_LABEL.into(),
                 },
                 trackers: Tracker::new(device.ordered_buffer_usages, device.ordered_texture_usages),
                 temp_resources: mem::take(&mut self.temp_resources),

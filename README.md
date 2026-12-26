@@ -33,14 +33,24 @@ upstream: MIT or Apache-2.0 (`LICENSE.MIT`, `LICENSE.APACHE`).
   offsets, as a pass that returns to a bindless material slab between batches does. Upstream has
   nothing like it: [gfx-rs/wgpu#9632](https://github.com/gfx-rs/wgpu/pull/9632), which deduplicated
   the bind group tracker by pointer, was closed unmerged, wanting benchmarks.
+- A free command encoder is reused only under the label it was last used under; wgpu hands out the
+  last one freed, whatever it is for. On Vulkan an encoder keeps as many command buffers as its
+  largest use needed, 80 KiB or more each on RADV, so as encoders swapped uses from frame to frame
+  they all grew to the size of the largest: in ExtractMeMaybe up to 48 buffers each, 1.3 GiB in all
+  on one map, where most uses need 3. Upstream has nothing like it:
+  [gfx-rs/wgpu#10880](https://github.com/gfx-rs/wgpu/pull/10880) and
+  [#11517](https://github.com/gfx-rs/wgpu/pull/11517), both open, free an encoder's idle command
+  buffers in `wgpu-hal` instead. An app that makes up labels without end would keep an encoder for
+  each.
 
 ## Tests
 
 `cargo test --lib` runs the package's unit tests; `proptest`, which the backported
 gfx-rs/wgpu#10002 test needs, is added as a dev-dependency here. The bind group tests in
 `src/command/pass.rs` need a device, so they build only with `--features noop,wgsl`, which runs them
-on the noop backend (`wgsl` because a device's indirect validation compiles a WGSL shader), as does
-the test of gfx-rs/wgpu#10212's backport in `src/track/texture.rs`, whose upstream test needs a GPU.
+on the noop backend (`wgsl` because a device's indirect validation compiles a WGSL shader), as do
+the test in `src/command/allocator.rs` and the test of gfx-rs/wgpu#10212's backport in
+`src/track/texture.rs`, whose upstream test needs a GPU.
 
 ## Backports from upstream trunk
 

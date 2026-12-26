@@ -2694,7 +2694,7 @@ impl Device {
 
         let encoder = self
             .command_allocator
-            .acquire_encoder(self.raw(), queue.raw())
+            .acquire_encoder(self.raw(), queue.raw(), label.as_deref().unwrap_or(""))
             .map_err(|e| self.handle_hal_error(e))?;
 
         let cmd_enc = command::CommandEncoder::new(encoder, self, label);
